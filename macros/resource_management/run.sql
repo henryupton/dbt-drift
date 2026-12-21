@@ -14,7 +14,7 @@
     as an on-run-start hook - a hook's rendered output IS the SQL dbt executes,
     and a returned list would render as its Python repr and fail to parse. The
     plan reaches the operator through the logs; callers wanting it as data call
-    manage_resources directly.
+    manage_all_resources directly.
 
     Usage:
       dbt run-operation dbt_drift.run
@@ -41,12 +41,7 @@
   {{ log("dbt-drift: Managing resources (show_drift=" ~ show_drift ~ ", reconcile_drift=" ~ reconcile_drift ~ ")", info=true) }}
   {{ log("=" * 60, info=true) }}
 
-  {% set all_actions = [] %}
-  {% for resource_type in resources.keys() %}
-    {{ log("Processing resource type: " ~ resource_type, info=true) }}
-    {% set actions = dbt_drift.manage_resources(resource_type, show_drift, reconcile_drift) %}
-    {% do all_actions.extend(actions) %}
-  {% endfor %}
+  {% set all_actions = dbt_drift.manage_all_resources(show_drift, reconcile_drift) %}
 
   {# Summarize #}
   {% set counts = {'create': 0, 'update': 0, 'delete': 0, 'no_change': 0} %}
