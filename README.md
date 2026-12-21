@@ -90,6 +90,25 @@ managed marker are never touched, so dbt-drift will not delete anything it
 didn't create. (Orphan detection requires the resource type to implement a
 `list_{type}` macro; without it, deletion is skipped.)
 
+### Dependency order
+
+dbt-drift plans every resource type first, then applies the whole plan in
+dependency order. A resource whose SQL (a policy's `body`, a function's or
+procedure's `definition`) names another managed resource is created or updated
+after it, and deleted before it. A masking policy that calls a UDF therefore
+works in the same run that creates the UDF.
+
+| The SQL names a | It counts when it appears as |
+| --- | --- |
+| `udf` or `stored_procedure` | a call, `name(`, bare or schema-qualified |
+| `file_format` | the name as a whole word |
+
+- Matching ignores case. A longer name that contains the resource's name does not count.
+- Resources with no reference between them keep a fixed order, so the same plan always applies the same way.
+- A recursive UDF does not wait on itself.
+- A reference cycle raises an error naming the resources in it, before anything is applied.
+- The match is on text, so a call inside a SQL comment or string literal also adds an order. It only changes the order, never what runs.
+
 ## Handler-Language UDFs (Python, Java, Scala)
 
 A UDF whose language runs a handler takes three optional keys, emitted as the
@@ -147,7 +166,8 @@ The framework uses a **resource-oriented CRUD pattern**:
 macros/
 ├── resource_management/       # Core orchestration
 │   ├── run.sql                # Entrypoint (obeys show_drift / reconcile_drift)
-│   ├── manage_resources.sql   # Plan + report + apply per resource type
+│   ├── manage_resources.sql   # Plan + report per type, then apply across all types
+│   ├── order_actions.sql      # Dependency order from references in each resource's SQL
 │   ├── compare.sql            # Recursive comparison with normalization
 │   ├── needs_update.sql       # Decide if a resource has drifted
 │   ├── load_resource_configs.sql

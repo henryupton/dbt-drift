@@ -36,6 +36,21 @@ vars:
           definition: "convert_timezone('Australia/Melbourne', dt::timestamp_tz)::date"
           comment: "Converts UTC date to Australia/Melbourne date"
 
+        # Calls z_smoke_callee, which sorts and is configured after it: only dependency order creates it.
+        a_smoke_caller:
+          arguments: "x number"
+          returns: "number"
+          language: "sql"
+          definition: "z_smoke_callee(x) + 1"
+          comment: "Smoke test UDF that calls another UDF"
+
+        z_smoke_callee:
+          arguments: "x number"
+          returns: "number"
+          language: "sql"
+          definition: "x * 2"
+          comment: "Smoke test UDF that other resources call"
+
         smoke_py_stem:
           arguments: "text varchar"
           returns: "varchar"
@@ -72,6 +87,14 @@ vars:
               else '***masked***'
             end
           comment: "Smoke test masking policy"
+
+        # masking_policy sorts before udf, so this needs the UDF created first.
+        smoke_mask_via_udf:
+          signature: "val string"
+          returns: "string"
+          body: |
+            iff(z_smoke_callee(1) = 2, val, '***masked***')
+          comment: "Smoke test masking policy that calls a UDF"
 
       file_format:
         smoke_csv:

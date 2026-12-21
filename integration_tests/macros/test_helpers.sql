@@ -6,7 +6,7 @@
   #}
 
   {% set resources = var('dbt_drift', {}).get('resources', {}) %}
-  {% set total = namespace(n=0) %}
+  {% set actions = [] %}
 
   {% for resource_type in resources.keys() %}
     {% set managed = dbt_drift.list_resource(resource_type) %}
@@ -14,14 +14,14 @@
       {{ log("Listing not supported for " ~ resource_type ~ "; skipping", info=true) }}
     {% else %}
       {% for obj in managed %}
-        {{ log("Deleting " ~ resource_type ~ ": " ~ obj.name, info=true) }}
-        {% do dbt_drift.delete_resource(resource_type, obj) %}
-        {% set total.n = total.n + 1 %}
+        {% do actions.append({'resource_type': resource_type, 'name': obj.name, 'action': 'delete', 'config': obj}) %}
       {% endfor %}
     {% endif %}
   {% endfor %}
 
-  {{ log("Test cleanup complete (" ~ total.n ~ " resources)", info=true) }}
+  {# A policy goes before the UDF it calls #}
+  {% do dbt_drift.apply_actions(actions) %}
+  {{ log("Test cleanup complete (" ~ actions | length ~ " resources)", info=true) }}
 
 {% endmacro %}
 
