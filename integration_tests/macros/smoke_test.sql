@@ -6,7 +6,8 @@
       dbt run-operation smoke_test
 
     Steps:
-      1. reconcile        - create every configured resource
+      0. ordering         - dependency order rules, no warehouse calls
+      1. reconcile        - create every configured resource, callees first
       2. verify           - each exists and matches config
       3. idempotency      - a fresh plan reports ZERO drift (the key check:
                             catches type-widening and column-case bugs)
@@ -28,11 +29,13 @@
   {{ log("dbt-drift smoke test - types: " ~ types | join(', '), info=true) }}
   {{ log("=" * 60, info=true) }}
 
-  {# 1. Reconcile: create everything #}
+  {# 0. Dependency ordering, without the warehouse #}
+  {{ log("[0/5] dependency ordering", info=true) }}
+  {% do test_order_actions() %}
+
+  {# 1. Reconcile: create everything, a resource after anything its SQL calls #}
   {{ log("[1/5] reconcile (create)", info=true) }}
-  {% for resource_type in types %}
-    {% do dbt_drift.manage_resources(resource_type, show_drift=false, reconcile_drift=true) %}
-  {% endfor %}
+  {% do dbt_drift.manage_all_resources(show_drift=false, reconcile_drift=true) %}
 
   {# 2. Verify existence + match #}
   {{ log("[2/5] verify", info=true) }}
@@ -41,13 +44,10 @@
   {# 3. Idempotency: a fresh plan should report no drift #}
   {{ log("[3/5] idempotency (expect zero drift)", info=true) }}
   {% set drifted = [] %}
-  {% for resource_type in types %}
-    {% set actions = dbt_drift.manage_resources(resource_type, show_drift=false, reconcile_drift=false) %}
-    {% for action in actions %}
-      {% if action.action != 'no_change' %}
-        {% do drifted.append(resource_type ~ '.' ~ action.name ~ ' -> ' ~ action.action) %}
-      {% endif %}
-    {% endfor %}
+  {% for action in dbt_drift.manage_all_resources(show_drift=false, reconcile_drift=false) %}
+    {% if action.action != 'no_change' %}
+      {% do drifted.append(action.resource_type ~ '.' ~ action.name ~ ' -> ' ~ action.action) %}
+    {% endif %}
   {% endfor %}
   {% if drifted | length > 0 %}
     {{ exceptions.raise_compiler_error("Idempotency FAILED - unexpected drift on a clean re-plan: " ~ drifted | join('; ')) }}
